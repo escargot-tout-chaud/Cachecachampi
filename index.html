@@ -1,0 +1,1113 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CacheCachampi — Devine l'espèce du jour</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Crimson+Pro:ital,wght@0,300;0,400;1,300&display=swap" rel="stylesheet">
+<style>
+  :root {
+    /* Palette Féérique (Forêt magique nocturne) */
+    --parchment: #0f1626; /* Ciel nocturne profond */
+    --parchment-dark: #1b263b;
+    --ink: #f0f4f8; /* Texte clair */
+    --ink-light: #94a3b8;
+    --border: #2c3e50;
+    
+    /* Couleurs Vibrantes */
+    --rust: #ff1744; /* Rose/Rouge néon magique (Cible) */
+    --moss: #00e676; /* Vert cyan bioluminescent (Révélé/Exact) */
+    --gold: #ffea00; /* Or éclatant (Proposé/Proche) */
+    
+    --cream: #141f36; /* Fond des panneaux */
+    --shadow: rgba(0, 0, 0, 0.6);
+    --tree-line: #3e5c76;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background-color: var(--parchment);
+    /* Superposition d'un dégradé nuit et de l'image de forêt */
+    background-image: 
+      radial-gradient(circle at 50% 0%, rgba(15, 22, 38, 0.4) 0%, rgba(15, 22, 38, 0.95) 80%),
+      url('https://images.unsplash.com/photo-1560801063-95bf25f29e90?q=80&w=1170&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D'); /* Image libre de droits via Unsplash */
+    background-size: cover;
+    background-position: center;
+    background-attachment: fixed; /* L'image reste fixe quand on scrolle */
+    
+    color: var(--ink);
+    font-family: 'Crimson Pro', Georgia, serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  /* ── HEADER ── */
+  header {
+    width: 100%;
+    text-align: center;
+    padding: 2rem 1rem 1rem;
+    border-bottom: 2px solid var(--border);
+    position: relative;
+  }
+  header::after {
+    content: '';
+    display: block;
+    height: 1px;
+    background: var(--gold);
+    margin: 4px auto 0;
+    width: 60%;
+    box-shadow: 0 0 10px var(--gold);
+  }
+  .header-ornament {
+    font-size: 1.4rem;
+    color: var(--gold);
+    letter-spacing: 0.3em;
+    text-shadow: 0 0 10px rgba(255, 234, 0, 0.5);
+  }
+  h1 {
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: clamp(2.4rem, 6vw, 4rem);
+    letter-spacing: 0.05em;
+    line-height: 1;
+    color: var(--ink);
+    text-shadow: 0 0 15px rgba(0, 230, 118, 0.2);
+  }
+  h1 em {
+    color: var(--moss);
+    font-style: italic;
+    text-shadow: 0 0 20px rgba(0, 230, 118, 0.4);
+  }
+  .subtitle {
+    font-size: 1.05rem;
+    color: var(--ink-light);
+    margin-top: 0.5rem;
+    font-style: italic;
+    letter-spacing: 0.02em;
+  }
+  .day-badge {
+    display: inline-block;
+    background: var(--rust);
+    color: #fff;
+    font-family: 'Playfair Display', serif;
+    font-size: 0.85rem;
+    font-weight: bold;
+    padding: 0.2rem 0.8rem;
+    border-radius: 4px;
+    letter-spacing: 0.1em;
+    margin-top: 0.8rem;
+    box-shadow: 0 0 10px rgba(255, 23, 68, 0.4);
+  }
+
+  /* ── LAYOUT ── */
+  main {
+    width: 100%;
+    max-width: 1100px;
+    padding: 1.5rem 1.5rem 3rem;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1.5rem;
+  }
+  @media (max-width: 720px) {
+    main { grid-template-columns: 1fr; }
+  }
+
+  /* ── PANELS ── */
+  .panel {
+    background: var(--cream);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    box-shadow: 0 8px 25px var(--shadow);
+  }
+  .panel-title {
+    font-family: 'Playfair Display', serif;
+    font-size: 0.75rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--ink-light);
+    padding: 0.6rem 1rem;
+    border-bottom: 1px solid var(--border);
+    background: var(--parchment-dark);
+    border-radius: 6px 6px 0 0;
+  }
+  .panel-body { padding: 1rem; }
+
+  /* ── SEARCH ── */
+  #search-panel { grid-column: 1 / -1; }
+  .search-wrapper {
+    position: relative;
+    display: flex;
+    gap: 0.5rem;
+  }
+  #guess-input {
+    flex: 1;
+    font-family: 'Crimson Pro', serif;
+    font-size: 1.2rem;
+    padding: 0.6rem 1rem;
+    border: 2px solid var(--border);
+    border-radius: 4px;
+    background: var(--parchment-dark);
+    color: var(--ink);
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  #guess-input:focus { 
+    border-color: var(--moss); 
+    box-shadow: 0 0 8px rgba(0, 230, 118, 0.3);
+  }
+
+  #submit-btn {
+    font-family: 'Playfair Display', serif;
+    font-size: 1rem;
+    padding: 0.6rem 1.4rem;
+    background: var(--moss);
+    color: #000;
+    font-weight: bold;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: background 0.2s, transform 0.1s;
+    letter-spacing: 0.05em;
+    box-shadow: 0 0 10px rgba(0, 230, 118, 0.4);
+  }
+  #submit-btn:hover { 
+    background: #00c853; 
+    box-shadow: 0 0 15px rgba(0, 230, 118, 0.6);
+  }
+  #submit-btn:active { transform: scale(0.97); }
+
+  #autocomplete-list {
+    position: fixed;
+    background: var(--cream);
+    border: 1px solid var(--border);
+    border-top: none;
+    border-radius: 0 0 4px 4px;
+    max-height: 260px;
+    overflow-y: auto;
+    z-index: 1000;
+    box-shadow: 0 8px 20px var(--shadow);
+  }
+  .ac-item {
+    padding: 0.45rem 1rem;
+    cursor: pointer;
+    font-size: 1rem;
+    border-bottom: 1px solid var(--border);
+    transition: background 0.1s;
+    color: var(--ink);
+  }
+  .ac-item:last-child { border-bottom: none; }
+  .ac-item:hover, .ac-item.selected { background: var(--parchment-dark); }
+  .ac-item em { color: var(--ink-light); font-style: normal; font-size: 0.85rem; }
+
+  /* ── GUESSES TABLE ── */
+  #guesses-panel { grid-column: 1 / -1; }
+  #guesses-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.95rem;
+  }
+  #guesses-table thead tr {
+    background: var(--parchment-dark);
+    font-family: 'Playfair Display', serif;
+    font-size: 0.72rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+  #guesses-table th, #guesses-table td {
+    padding: 0.6rem 0.7rem;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+  }
+  #guesses-table td:last-child { text-align: center; }
+  .row-enter { animation: rowIn 0.35s ease; }
+  @keyframes rowIn {
+    from { opacity: 0; transform: translateY(-8px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  /* taxonomy level badges */
+  .badge {
+    display: inline-block;
+    padding: 0.15rem 0.6rem;
+    border-radius: 3px;
+    font-size: 0.82rem;
+    font-weight: bold;
+  }
+  .match-exact { background: var(--moss); color: #000; box-shadow: 0 0 8px rgba(0,230,118,0.3); }
+  .match-close { background: var(--gold); color: #000; box-shadow: 0 0 8px rgba(255,234,0,0.3); }
+  .match-none  { background: var(--parchment-dark); color: var(--ink-light); }
+
+  /* proximity bar */
+  .prox-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-family: 'Playfair Display', serif;
+  }
+  .prox-track {
+    flex: 1;
+    height: 8px;
+    background: var(--parchment-dark);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .prox-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--rust), var(--gold), var(--moss));
+    border-radius: 4px;
+    transition: width 0.6s cubic-bezier(.34,1.4,.64,1);
+    box-shadow: 0 0 8px rgba(255,255,255,0.2);
+  }
+  .prox-value { font-size: 0.95rem; min-width: 2.5rem; text-align: right; font-weight: bold; }
+
+  /* ── TREE PANEL ── */
+  #tree-panel { grid-row: span 1; overflow: hidden; }
+  #tree-svg {
+  width: 100%;
+  overflow: hidden;
+}
+  
+  .tree-node circle {
+    fill: var(--cream);
+    stroke: var(--tree-line);
+    stroke-width: 1.5;
+    transition: all 0.4s;
+  }
+  .tree-node circle.revealed { fill: var(--moss); stroke: var(--moss); filter: drop-shadow(0 0 4px var(--moss)); }
+  .tree-node circle.target   { fill: var(--rust); stroke: var(--rust); filter: drop-shadow(0 0 4px var(--rust)); }
+  .tree-node circle.guessed  { fill: var(--gold); stroke: var(--gold); filter: drop-shadow(0 0 4px var(--gold)); }
+  .tree-node text {
+    font-family: 'Crimson Pro', serif;
+    font-size: 11px;
+    fill: var(--ink);
+  }
+  .tree-link {
+    fill: none;
+    stroke: var(--tree-line);
+    stroke-width: 1.5;
+    transition: stroke 0.4s;
+  }
+  .tree-link.revealed { stroke: var(--moss); stroke-width: 2; filter: drop-shadow(0 0 2px rgba(0,230,118,0.4)); }
+
+  /* ── STATS PANEL ── */
+  .stat-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.7rem;
+  }
+  .stat-item {
+    text-align: center;
+    padding: 0.8rem;
+    background: var(--parchment-dark);
+    border-radius: 4px;
+    border: 1px solid var(--border);
+  }
+  .stat-num {
+    font-family: 'Playfair Display', serif;
+    font-size: 2.2rem;
+    color: var(--moss);
+    display: block;
+    line-height: 1;
+    text-shadow: 0 0 8px rgba(0,230,118,0.3);
+  }
+  .stat-label {
+    font-size: 0.75rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-light);
+    margin-top: 0.3rem;
+    display: block;
+  }
+
+  /* ── OVERLAYS (WIN & WELCOME) ── */
+  .overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 22, 38, 0.85);
+    backdrop-filter: blur(5px);
+    z-index: 400;
+    align-items: center;
+    justify-content: center;
+  }
+  .overlay.active { display: flex; }
+  
+  .win-card {
+    background: var(--cream);
+    border: 2px solid var(--moss);
+    border-radius: 8px;
+    padding: 2.5rem 3rem;
+    text-align: center;
+    max-width: 550px;
+    width: 90%;
+    box-shadow: 0 0 30px rgba(0, 230, 118, 0.2);
+    animation: cardIn 0.5s cubic-bezier(.34,1.56,.64,1);
+  }
+  @keyframes cardIn {
+    from { opacity:0; transform: scale(0.8) translateY(20px); }
+    to   { opacity:1; transform: scale(1) translateY(0); }
+  }
+  .win-ornament { font-size: 3rem; margin-bottom: 0.5rem; }
+  .win-title {
+    font-family: 'Playfair Display', serif;
+    font-size: 2.2rem;
+    color: var(--moss);
+    text-shadow: 0 0 10px rgba(0,230,118,0.3);
+  }
+  .win-species {
+    font-family: 'Playfair Display', serif;
+    font-style: italic;
+    font-size: 1.6rem;
+    color: var(--rust);
+    margin: 0.5rem 0;
+    text-shadow: 0 0 8px rgba(255,23,68,0.4);
+  }
+  .win-detail { font-size: 1rem; color: var(--ink-light); margin-bottom: 1.5rem; }
+  .win-btn {
+    background: var(--moss);
+    color: #000;
+    font-weight: bold;
+    border: none;
+    padding: 0.8rem 1.8rem;
+    font-family: 'Playfair Display', serif;
+    font-size: 1.1rem;
+    border-radius: 4px;
+    cursor: pointer;
+    letter-spacing: 0.05em;
+    transition: background 0.2s, box-shadow 0.2s;
+    box-shadow: 0 0 15px rgba(0,230,118,0.4);
+  }
+  .win-btn:hover { 
+    background: #00c853; 
+    box-shadow: 0 0 20px rgba(0,230,118,0.6);
+  }
+
+  /* ── LOADING ── */
+  #loading {
+    position: fixed;
+    inset: 0;
+    background: var(--parchment);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 500;
+    gap: 1rem;
+    transition: opacity 0.5s;
+  }
+  #loading.hidden { opacity: 0; pointer-events: none; }
+  .loading-title {
+    font-family: 'Playfair Display', serif;
+    font-size: 3rem;
+    color: var(--ink);
+    text-shadow: 0 0 15px rgba(0, 230, 118, 0.2);
+  }
+  .loading-sub { color: var(--ink-light); font-style: italic; }
+  .loading-bar-wrap {
+    width: 280px;
+    height: 4px;
+    background: var(--parchment-dark);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+  .loading-bar {
+    height: 100%;
+    background: var(--moss);
+    border-radius: 2px;
+    width: 0%;
+    transition: width 0.3s;
+    box-shadow: 0 0 10px var(--moss);
+  }
+
+  /* ── REVEAL BUTTON ── */
+  #reveal-btn {
+    display: none;
+    margin: 1rem auto 0;
+    font-family: 'Playfair Display', serif;
+    font-size: 1rem;
+    padding: 0.6rem 1.4rem;
+    background: transparent;
+    color: var(--rust);
+    font-weight: bold;
+    border: 2px solid var(--rust);
+    border-radius: 4px;
+    cursor: pointer;
+    transition: background 0.2s, color 0.2s, box-shadow 0.2s;
+    letter-spacing: 0.05em;
+    box-shadow: 0 0 8px rgba(255, 23, 68, 0.2);
+  }
+  #reveal-btn:hover {
+    background: var(--rust);
+    color: #fff;
+    box-shadow: 0 0 15px rgba(255, 23, 68, 0.5);
+  }
+
+  /* ── SCROLLBAR ── */
+  ::-webkit-scrollbar { width: 8px; }
+  ::-webkit-scrollbar-track { background: var(--parchment-dark); }
+  ::-webkit-scrollbar-thumb { background: var(--tree-line); border-radius: 4px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--ink-light); }
+
+  /* ── EMPTY STATE ── */
+  .empty-state {
+    text-align: center;
+    padding: 2.5rem 1rem;
+    color: var(--ink-light);
+    font-style: italic;
+    font-size: 1.05rem;
+  }
+
+  /* taxonomy column colors (adapted for dark mode) */
+  td.tax-phylum   { color: #c4b5fd; }
+  td.tax-class    { color: #6ee7b7; }
+  td.tax-order    { color: #fcd34d; }
+  td.tax-family   { color: #bef264; }
+</style>
+</head>
+<body>
+
+<!-- LOADING -->
+<div id="loading">
+  <div class="loading-title">Cache<em style="color:var(--moss);font-style:italic;">Cachampi</em></div>
+  <div class="loading-sub">Chargement du mycelium magique…</div>
+  <div class="loading-bar-wrap"><div class="loading-bar" id="loading-bar"></div></div>
+</div>
+
+<!-- WELCOME OVERLAY -->
+<div id="welcome-overlay" class="overlay active">
+  <div class="win-card">
+    <div class="win-ornament">✨🍄✨</div>
+    <div class="win-title">Bienvenue !</div>
+    <p class="subtitle" style="margin: 1rem 0; font-size: 1.1rem; color: var(--ink);">
+      <strong>Cachecachampi</strong><br>
+      <em>Jouer à cache-cache dans la phylogénie des champignons.</em>
+    </p>
+    <div style="text-align: left; font-size: 1rem; color: var(--ink-light); margin-bottom: 2rem; line-height: 1.6;">
+      <p>Nous allons jouer à cache-cache avec les champignons ! Chaque jour, une nouvelle espèce mystère se cache dans l'arbre phylogénétique.</p>
+      <ul style="margin: 1rem 0 1rem 1.8rem;">
+        <li><strong>Les règles :</strong> Proposez des champignons. Le jeu affichera leur position dans l'arbre et vous indiquera à quel point vous êtes proche de la cible.</li>
+        <li>Vous pouvez chercher par nom <strong>français</strong> ou <strong>latin</strong> (noms scientifiques).</li>
+        <li>Le jeu porte sur les <strong>Agaricomycètes</strong> — les "vrais" champignons à chapeau — 
+référencés en France, avec quelques rouilles et charbons en bonus. 
+1102 espèces au total, toutes dotées d'un nom français.</li>
+        <li><strong>Astuce :</strong> Les recherches sur internet sont encouragées ! 
+Ce jeu est avant tout un outil pour se familiariser avec la taxonomie des champignons.</li>
+    </div>
+    <button class="win-btn" onclick="closeWelcome()">Commencer à jouer</button>
+  </div>
+</div>
+
+<!-- HEADER -->
+<header>
+  <div class="header-ornament">✦ ✦ ✦</div>
+  <h1>Cache<em>Cachampi</em></h1>
+  <p class="subtitle">Cachecachampi, jouer à cache-cache dans la phylogénie des champignons.</p>
+  <div class="day-badge" id="day-badge">Jour 1</div>
+</header>
+
+<main>
+  <!-- SEARCH -->
+  <div class="panel" id="search-panel">
+    <div class="panel-title">Proposition d'espèce</div>
+    <div class="panel-body">
+      <div class="search-wrapper">
+        <input id="guess-input" type="text" placeholder="Ex : Amanite tue-mouche…" autocomplete="off" />
+        <div id="autocomplete-list"></div>
+        <button id="submit-btn">Proposer</button>
+      </div>
+      <button id="reveal-btn">🍄 Révéler l'espèce (après 50 essais)</button>
+    </div>
+  </div>
+
+  <!-- GUESSES -->
+  <div class="panel" id="guesses-panel">
+    <div class="panel-title">Propositions</div>
+    <div class="panel-body" style="padding:0">
+      <div id="guesses-container">
+        <div class="empty-state">La forêt est silencieuse.<br>Quel champignon sera votre premier essai ?</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TREE -->
+  <div class="panel" id="tree-panel">
+    <div class="panel-title">Arbre phylogénétique</div>
+    <div class="panel-body">
+      <svg id="tree-svg" height="360"></svg>
+      <div style="text-align:center; font-size:0.8rem; color:var(--ink-light); margin-bottom:0.5rem; font-style:italic; opacity:0.7;">
+  🖱️ Molette pour zoomer · Cliquer-glisser pour naviguer
+</div>
+      <div style="margin-top:0.7rem; display:flex; gap:1.5rem; flex-wrap:wrap; font-size:0.9rem; color:var(--ink-light); justify-content: center;">
+        <span style="display:flex; align-items:center; gap:6px;"><svg width="12" height="12"><circle cx="6" cy="6" r="5" fill="var(--gold)" filter="drop-shadow(0 0 3px var(--gold))"/></svg> Proposé</span>
+        <span style="display:flex; align-items:center; gap:6px;"><svg width="12" height="12"><circle cx="6" cy="6" r="5" fill="var(--moss)" filter="drop-shadow(0 0 3px var(--moss))"/></svg> Révélé</span>
+        <span style="display:flex; align-items:center; gap:6px;"><svg width="12" height="12"><circle cx="6" cy="6" r="5" fill="var(--rust)" filter="drop-shadow(0 0 3px var(--rust))"/></svg> Cible</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- STATS -->
+  <div class="panel">
+    <div class="panel-title">Statistiques</div>
+    <div class="panel-body">
+      <div class="stat-grid">
+        <div class="stat-item">
+          <span class="stat-num" id="stat-tries">0</span>
+          <span class="stat-label">Essais</span>
+        </div>
+        <div class="stat-item">
+          <span class="stat-num" id="stat-best" style="color:var(--gold); text-shadow:0 0 8px rgba(255,234,0,0.3)">—</span>
+          <span class="stat-label">Meilleure proximité</span>
+        </div>
+        <div class="stat-item">
+          <span class="stat-num" id="stat-order" style="font-size:1.4rem; padding:0.4rem 0;">?</span>
+          <span class="stat-label">Ordre révélé</span>
+        </div>
+        <div class="stat-item">
+          <span class="stat-num" id="stat-family" style="font-size:1.4rem; padding:0.4rem 0;">?</span>
+          <span class="stat-label">Famille révélée</span>
+        </div>
+      </div>
+      <div style="margin-top:1.5rem; font-size:0.85rem; color:var(--ink-light); font-style:italic; border-top: 1px solid var(--border); padding-top:1rem; text-align:center;">
+        <strong style="font-style:normal; color:var(--ink)">Proximité</strong> = parts communes dans l'arbre taxonomique.<br>
+        100 % = espèce trouvée 🎉
+      </div>
+    </div>
+  </div>
+</main>
+
+<!-- WIN OVERLAY -->
+<div id="win-overlay" class="overlay">
+  <div class="win-card">
+    <div class="win-ornament">🌟🍄🌟</div>
+    <div class="win-title">Magnifique !</div>
+    <div class="win-species" id="win-species-name"></div>
+    <div class="win-detail" id="win-detail"></div>
+    <button class="win-btn" onclick="document.getElementById('win-overlay').classList.remove('active')">Voir l'arbre illuminé</button>
+  </div>
+</div>
+
+<script>
+// ════════════════════════════════════════════
+//  CONFIGURATION
+// ════════════════════════════════════════════
+const DATA_URL = 'fungi_basidio.json';
+
+const FALLBACK_SPECIES = [
+  { name:"Amanita muscaria",   genus:"Amanita",    ott_id:"1", taxonomy:{ phylum:"Basidiomycota", class:"Agaricomycetes", order:"Agaricales",    family:"Amanitaceae" },  ancestors:["Amanita","Amanitaceae","Agaricales","Agaricomycetes","Basidiomycota"] },
+  { name:"Amanita phalloides", genus:"Amanita",    ott_id:"2", taxonomy:{ phylum:"Basidiomycota", class:"Agaricomycetes", order:"Agaricales",    family:"Amanitaceae" },  ancestors:["Amanita","Amanitaceae","Agaricales","Agaricomycetes","Basidiomycota"] },
+  { name:"Agaricus bisporus",  genus:"Agaricus",   ott_id:"3", taxonomy:{ phylum:"Basidiomycota", class:"Agaricomycetes", order:"Agaricales",    family:"Agaricaceae" },  ancestors:["Agaricus","Agaricaceae","Agaricales","Agaricomycetes","Basidiomycota"] },
+  { name:"Cantharellus cibarius", genus:"Cantharellus", ott_id:"4", taxonomy:{ phylum:"Basidiomycota", class:"Agaricomycetes", order:"Cantharellales", family:"Cantharellaceae" }, ancestors:["Cantharellus","Cantharellaceae","Cantharellales","Agaricomycetes","Basidiomycota"] },
+  { name:"Boletus edulis",     genus:"Boletus",    ott_id:"5", taxonomy:{ phylum:"Basidiomycota", class:"Agaricomycetes", order:"Boletales",     family:"Boletaceae" },   ancestors:["Boletus","Boletaceae","Boletales","Agaricomycetes","Basidiomycota"] }
+];
+
+const TAX_LEVELS = ['phylum','class','order','family','genus','species'];
+const LEVEL_WEIGHTS = { phylum:10, class:20, order:30, family:50, genus:75, species:100 };
+
+// ════════════════════════════════════════════
+//  STATE
+// ════════════════════════════════════════════
+let allSpecies = [];
+let targetSpecies = null;
+let guesses = [];
+let revealedNodes = new Set();
+let won = false;
+let acSelectedIndex = -1;
+
+// ════════════════════════════════════════════
+//  INIT
+// ════════════════════════════════════════════
+async function init() {
+  const bar = document.getElementById('loading-bar');
+  bar.style.width = '15%';
+
+  try {
+    const resp = await fetch(DATA_URL);
+    bar.style.width = '60%';
+    if (!resp.ok) throw new Error('fetch failed');
+    const raw = await resp.json();
+    bar.style.width = '85%';
+    const raw2 = Array.isArray(raw) ? raw : (raw.species || raw.data || FALLBACK_SPECIES);
+const VALID_NAME = /^[A-Z][^\s].*\s.+$/;
+allSpecies = raw2
+  .filter(sp => sp && sp.scientificName && sp.vernacularName)
+  .filter(sp => VALID_NAME.test(sp.scientificName.trim()) && sp.scientificName.trim().length >= 5)
+  .map(sp => ({
+  name: sp.scientificName,
+  vernacularName: sp.vernacularName,
+  genus: sp.genus,
+  taxonomy: {
+    phylum: 'Basidiomycota',
+    class: 'Agaricomycetes',
+    order: sp.order,
+    family: sp.family
+  },
+  ref: sp.ref
+}));
+  } catch(e) {
+    console.warn('Could not load fungi_basidio.json, using fallback data.', e);
+    allSpecies = FALLBACK_SPECIES;
+  }
+
+  bar.style.width = '100%';
+
+  // ── GESTION DU JOUR ──
+  // Calcul d'un index stable basé sur la date calendaire (même résultat pour tous les utilisateurs)
+  // On utilise une fonction de hachage simple sur la date pour mélanger l'ordre (pas alphabétique)
+  const now = new Date();
+  const dateKey = now.getFullYear() * 10000 + (now.getMonth() + 1) * 100 + now.getDate();
+  
+  // Calcul du numéro de jour depuis une date de lancement fixe (5 Mai 2026)
+  const localLaunch = new Date(2026, 4, 5);
+  const localToday  = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const diffTime    = localToday - localLaunch;
+  const dayNum      = Math.max(0, Math.floor(diffTime / 86400000));
+
+  document.getElementById('day-badge').textContent = `Jour ${dayNum + 1}`;
+
+  // On mélange la liste avec un seed fixe (basé sur la taille de la liste) pour éviter l'ordre alphabétique
+  // puis on sélectionne avec un second hash basé sur dateKey
+  function seededRandom(seed) {
+    let s = seed;
+    return function() {
+      s = (s * 1664525 + 1013904223) & 0xffffffff;
+      return (s >>> 0) / 0xffffffff;
+    };
+  }
+  // Mélange de Fisher-Yates avec seed fixe basé sur la taille du tableau
+  const shuffled = [...allSpecies];
+  const rng = seededRandom(shuffled.length * 31337);
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+
+  // Sélection de l'espèce du jour : hash de dateKey pour choisir dans la liste mélangée
+  const dailyRng = seededRandom(dateKey);
+  dailyRng(); dailyRng(); // quelques itérations pour mieux distribuer
+  const idx = Math.floor(dailyRng() * shuffled.length);
+  targetSpecies = shuffled[idx];
+
+  revealedNodes.add('Basidiomycota');
+  initTree();
+
+  setTimeout(() => {
+    const el = document.getElementById('loading');
+    el.classList.add('hidden');
+    setTimeout(() => {
+      el.remove();
+      // Le modal de bienvenue s'affiche automatiquement car il a déjà la classe 'active'
+    }, 500);
+  }, 400);
+}
+
+function closeWelcome() {
+  document.getElementById('welcome-overlay').classList.remove('active');
+}
+
+// ════════════════════════════════════════════
+//  AUTOCOMPLETE
+// ════════════════════════════════════════════
+const input  = document.getElementById('guess-input');
+const acList = document.getElementById('autocomplete-list');
+
+input.addEventListener('input', () => {
+  const q = input.value.trim().toLowerCase();
+  acList.innerHTML = '';
+  acSelectedIndex = -1;
+  if (q.length < 2) return;
+  const matches = allSpecies
+  .filter(s => s.name.toLowerCase().includes(q) || s.vernacularName.toLowerCase().includes(q))
+  .sort((a,b) => {
+    const ai = Math.min(
+      a.name.toLowerCase().indexOf(q) >= 0 ? a.name.toLowerCase().indexOf(q) : 999,
+      a.vernacularName.toLowerCase().indexOf(q) >= 0 ? a.vernacularName.toLowerCase().indexOf(q) : 999
+    );
+    const bi = Math.min(
+      b.name.toLowerCase().indexOf(q) >= 0 ? b.name.toLowerCase().indexOf(q) : 999,
+      b.vernacularName.toLowerCase().indexOf(q) >= 0 ? b.vernacularName.toLowerCase().indexOf(q) : 999
+    );
+    return ai - bi || a.name.localeCompare(b.name);
+  })
+  .slice(0, 10);
+if (!matches.length) return;
+matches.forEach((sp, i) => {
+  const div = document.createElement('div');
+  div.className = 'ac-item';
+  const hName = sp.name.replace(new RegExp(`(${q})`, 'gi'), '<strong>$1</strong>');
+  const hVern = sp.vernacularName.replace(new RegExp(`(${q})`, 'gi'), '<strong>$1</strong>');
+  div.innerHTML = `${hVern} <em>(${hName})</em>`;
+  div.addEventListener('mousedown', (e) => { e.preventDefault(); selectSpecies(sp.name); });
+  acList.appendChild(div);
+});
+  const rect = input.getBoundingClientRect();
+  acList.style.left  = rect.left + 'px';
+  acList.style.top   = (rect.bottom) + 'px';
+  acList.style.width = rect.width + 'px';
+});
+
+input.addEventListener('keydown', (e) => {
+  const items = acList.querySelectorAll('.ac-item');
+  if (e.key === 'ArrowDown') { e.preventDefault(); acSelectedIndex = Math.min(acSelectedIndex+1, items.length-1); highlightAC(items); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); acSelectedIndex = Math.max(acSelectedIndex-1, -1); highlightAC(items); }
+  else if (e.key === 'Enter') {
+    e.preventDefault();
+    if (acSelectedIndex >= 0 && items[acSelectedIndex]) {
+      const name = items[acSelectedIndex].innerHTML.split('<em')[0].replace(/<[^>]*>?/gm, '').trim();
+      selectSpecies(name);
+    } else {
+      submitGuess();
+    }
+  } else if (e.key === 'Escape') { acList.innerHTML = ''; }
+});
+
+function highlightAC(items) {
+  items.forEach((el, i) => el.classList.toggle('selected', i === acSelectedIndex));
+}
+
+function selectSpecies(name) {
+  input.value = name;
+  acList.innerHTML = '';
+  acSelectedIndex = -1;
+}
+
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.search-wrapper')) acList.innerHTML = '';
+});
+
+document.getElementById('submit-btn').addEventListener('click', submitGuess);
+
+document.getElementById('reveal-btn').addEventListener('click', () => {
+  if (won) return;
+  won = true;
+  document.getElementById('reveal-btn').style.display = 'none';
+  const tax = targetSpecies.taxonomy || {};
+  document.getElementById('win-species-name').textContent = targetSpecies.name;
+  document.getElementById('win-detail').innerHTML =
+    `<strong>${tax.order || ''}</strong> · <strong>${tax.family || ''}</strong><br><br>
+     <span style="color:var(--ink-light);font-size:0.9rem;">Révélé après ${guesses.length} essai${guesses.length>1?'s':''}</span>`;
+  // Changer le titre de la carte win pour la révélation
+  const winTitle = document.querySelector('#win-overlay .win-title');
+  const winOrnament = document.querySelector('#win-overlay .win-ornament');
+  winOrnament.textContent = '🍄';
+  winTitle.textContent = 'L\'espèce mystère était…';
+  winTitle.style.color = 'var(--gold)';
+  document.querySelector('#win-overlay .win-card').style.borderColor = 'var(--gold)';
+  document.querySelector('#win-overlay .win-card').style.boxShadow = '0 0 30px rgba(255,234,0,0.2)';
+  for (const lvl of ['phylum','class','order','family']) {
+    if (tax[lvl]) revealedNodes.add(tax[lvl]);
+  }
+  document.getElementById('win-overlay').classList.add('active');
+  updateTree();
+});
+
+// ════════════════════════════════════════════
+//  GUESS LOGIC
+// ════════════════════════════════════════════
+function submitGuess() {
+  if (won) return;
+  const val = input.value.trim();
+  if (!val) return;
+
+  const sp = allSpecies.find(s => s.name.toLowerCase() === val.toLowerCase());
+  if (!sp) {
+    input.style.borderColor = 'var(--rust)';
+    setTimeout(() => input.style.borderColor = 'var(--border)', 800);
+    return;
+  }
+
+  if (guesses.find(g => g.species.name === sp.name)) {
+    input.value = '';
+    return;
+  }
+
+  const score = computeProximity(sp, targetSpecies);
+  guesses.unshift({ species: sp, score });
+  input.value = '';
+  acList.innerHTML = '';
+
+  revealTaxNodes(sp);
+  renderGuessTable();
+  updateStats();
+  updateTree();
+
+  if (sp.name === targetSpecies.name) {
+    won = true;
+    setTimeout(showWin, 800);
+  }
+
+  // Afficher le bouton révéler après 50 essais
+  if (guesses.length >= 25 && !won) {
+    document.getElementById('reveal-btn').style.display = 'block';
+  }
+}
+
+function computeProximity(guess, target) {
+  let score = 0;
+  let maxScore = 0;
+  const tg = target.taxonomy || {};
+  const gg = guess.taxonomy  || {};
+
+  for (const [level, weight] of Object.entries(LEVEL_WEIGHTS)) {
+    maxScore += weight; // On ajoute le poids maximum possible
+    
+    if (level === 'species') {
+      if (guess.name === target.name) score += weight;
+    } else if (level === 'genus') {
+      // Le genre est à l'extérieur de "taxonomy"
+      if (guess.genus && target.genus && guess.genus === target.genus) score += weight;
+    } else {
+      // Les autres (phylum, class, order, family) sont dans "taxonomy"
+      const tv = tg[level]; const gv = gg[level];
+      if (tv && gv && tv === gv) score += weight;
+    }
+  }
+  return Math.round((score / maxScore) * 100);
+}
+
+function revealTaxNodes(sp) {
+  const tax = sp.taxonomy || {};
+  const ttax = targetSpecies.taxonomy || {};
+  for (const lvl of ['phylum','class','order','family']) {
+    if (tax[lvl] && ttax[lvl] && tax[lvl] === ttax[lvl]) {
+      revealedNodes.add(tax[lvl]);
+    }
+  }
+  for (const lvl of ['phylum','class','order','family']) {
+    if (tax[lvl]) revealedNodes.add(tax[lvl] + '::guess');
+  }
+  revealedNodes.add(sp.name + '::guess');
+}
+
+// ════════════════════════════════════════════
+//  RENDER TABLE
+// ════════════════════════════════════════════
+function renderGuessTable() {
+  const container = document.getElementById('guesses-container');
+  if (!guesses.length) { container.innerHTML = '<div class="empty-state">La forêt est silencieuse.</div>'; return; }
+
+  let html = `<table id="guesses-table">
+    <thead><tr>
+      <th>Espèce</th>
+      <th>Ordre</th>
+      <th>Famille</th>
+      <th>Genre</th>
+      <th style="min-width:150px">Proximité</th>
+    </tr></thead>
+    <tbody>`;
+
+  const ttax = targetSpecies.taxonomy || {};
+
+  guesses.forEach((g, i) => {
+    const tax = g.species.taxonomy || {};
+    const isNew = (i === 0);
+
+    const orderMatch  = (tax.order  === ttax.order)  ? 'exact' : 'none';
+    const familyMatch = (tax.family === ttax.family) ? 'exact' : 'none';
+    const genusMatch  = (g.species.genus === targetSpecies.genus) ? 'exact' : 'none';
+
+    const pct = g.score;
+    html += `<tr class="${isNew ? 'row-enter' : ''}">
+      <td><em style="color:var(--ink)">${g.species.name}</em></td>
+      <td class="tax-order"><span class="badge match-${orderMatch}">${tax.order || '?'}</span></td>
+      <td class="tax-family"><span class="badge match-${familyMatch}">${tax.family || '?'}</span></td>
+      <td><span class="badge match-${genusMatch}">${g.species.genus || '?'}</span></td>
+      <td>
+        <div class="prox-bar">
+          <div class="prox-track"><div class="prox-fill" style="width:${pct}%"></div></div>
+          <span class="prox-value">${pct}%</span>
+        </div>
+      </td>
+    </tr>`;
+  });
+
+  html += '</tbody></table>';
+  container.innerHTML = html;
+}
+
+// ════════════════════════════════════════════
+//  STATS
+// ════════════════════════════════════════════
+function updateStats() {
+  document.getElementById('stat-tries').textContent = guesses.length;
+  const best = guesses.reduce((m, g) => Math.max(m, g.score), 0);
+  document.getElementById('stat-best').textContent = best + '%';
+
+  const ttax = targetSpecies.taxonomy || {};
+  const anyOrderMatch = guesses.some(g => (g.species.taxonomy||{}).order === ttax.order);
+  const anyFamilyMatch = guesses.some(g => (g.species.taxonomy||{}).family === ttax.family);
+  
+  const statOrder = document.getElementById('stat-order');
+  statOrder.textContent  = anyOrderMatch  ? ttax.order  : '?';
+  statOrder.style.color = anyOrderMatch ? 'var(--moss)' : 'var(--ink-light)';
+  
+  const statFam = document.getElementById('stat-family');
+  statFam.textContent = anyFamilyMatch ? ttax.family : '?';
+  statFam.style.color = anyFamilyMatch ? 'var(--moss)' : 'var(--ink-light)';
+}
+
+// ════════════════════════════════════════════
+//  D3 TREE
+// ════════════════════════════════════════════
+const ORDERS = [
+  'Agaricales','Amanitales','Auriculariales','Boletales',
+  'Cantharellales','Clavariales','Dacrymycetales','Entolomatales',
+  'Geastrales','Gloeophyllales','Gomphales','Hericiales',
+  'Hydnangiales','Hymenochaetales','Lycoperdales','Nidulariales',
+  'Phallales','Pluteales','Polyporales','Russulales',
+  'Schizophyllales','Thelephorales','Tremellales','Tricholomatales',
+  'Uredinales','Ustilaginales'
+];
+
+function buildTreeData() {
+  const root = { id:'Basidiomycota', label:'Basidiomycota', level:'phylum', children:[] };
+  const agarico = { id:'Agaricomycetes', label:'Agaricom.', level:'class', revealed: revealedNodes.has('Agaricomycetes'), children:[] };
+  root.children.push(agarico);
+
+  ORDERS.forEach(order => {
+  const revealed = revealedNodes.has(order);
+  const orderGuessesCheck = guesses.filter(g => (g.species.taxonomy||{}).order === order);
+  const isTarget = won && (targetSpecies.taxonomy||{}).order === order;
+  if (!revealed && !orderGuessesCheck.length && !isTarget) return;
+  const orderNode = { id: order, label: order, level:'order', revealed, children:[] };
+  agarico.children.push(orderNode);
+
+    const orderGuesses = guesses.filter(g => (g.species.taxonomy||{}).order === order);
+    const familiesAdded = new Map();
+
+    orderGuesses.forEach(g => {
+      const fam = (g.species.taxonomy||{}).family || 'Unknown';
+      if (!familiesAdded.has(fam)) {
+        const famNode = { id:fam, label:fam, level:'family', revealed: revealedNodes.has(fam), children:[] };
+        familiesAdded.set(fam, famNode);
+        orderNode.children.push(famNode);
+      }
+      const isTarget = (g.species.name === targetSpecies.name);
+      familiesAdded.get(fam).children.push({
+        id: g.species.name, label: g.species.name,
+        level:'species', revealed:true, isGuess:true, isTarget
+      });
+    });
+  });
+
+  if (won) {
+    const ttax = targetSpecies.taxonomy || {};
+    let orderNode = agarico.children.find(n => n.id === ttax.order);
+    if (!orderNode) { orderNode = { id:ttax.order, label:ttax.order, level:'order', revealed:true, children:[] }; agarico.children.push(orderNode); }
+    let famNode = orderNode.children.find(n => n.id === ttax.family);
+    if (!famNode) { famNode = { id:ttax.family, label:ttax.family, level:'family', revealed:true, children:[] }; orderNode.children.push(famNode); }
+    if (!famNode.children.find(n => n.id === targetSpecies.name)) {
+      famNode.children.push({ id:targetSpecies.name, label:targetSpecies.name, level:'species', revealed:true, isGuess:false, isTarget:true });
+    }
+  }
+
+  return root;
+}
+
+let treeG = null;
+
+function initTree() {
+  const svg = d3.select('#tree-svg');
+  treeG = svg.append('g');
+  svg.call(d3.zoom()
+    .scaleExtent([0.3, 3])
+    .on('zoom', (event) => treeG.attr('transform', event.transform))
+  );
+  updateTree();
+}
+
+function updateTree() {
+  const svgEl = document.getElementById('tree-svg');
+  const W = svgEl.clientWidth || 460;
+  const treeData = buildTreeData();
+  const hierarchy = d3.hierarchy(treeData);
+  const H = Math.max(300, hierarchy.leaves().length * 24 + 60);
+  svgEl.setAttribute('height', H);
+
+  // Le W-180 permet de laisser de l'espace à droite pour les noms d'espèces
+  const treeLayout = d3.tree().size([H - 40, W - 220]);
+  treeLayout(hierarchy);
+
+  const svg = d3.select('#tree-svg');
+  treeG.selectAll('*').remove();
+  // Le translate de 100 en X permet de libérer de l'espace à gauche pour "Basidiomycota"
+  const g = treeG.attr('transform', 'translate(140,20)');
+  // Links
+  g.selectAll('.tree-link')
+    .data(hierarchy.links())
+    .join('path')
+    .attr('class', d => `tree-link ${(d.target.data.revealed) ? 'revealed' : ''}`)
+    .attr('d', d3.linkHorizontal().x(d=>d.y).y(d=>d.x));
+
+  // Nodes
+  const node = g.selectAll('.tree-node')
+    .data(hierarchy.descendants())
+    .join('g')
+    .attr('class', 'tree-node')
+    .attr('transform', d => `translate(${d.y},${d.x})`);
+
+  node.append('circle')
+    .attr('r', d => d.depth === 0 ? 7 : (d.data.level === 'species' ? 5 : 6))
+    .attr('class', d => {
+      if (d.data.isTarget) return 'target';
+      if (d.data.isGuess)  return 'guessed';
+      if (d.data.revealed) return 'revealed';
+      return '';
+    });
+
+  // Halo et texte
+  node.append('text')
+    .attr('dx', d => d.children ? -12 : 12)
+    .attr('dy', '0.35em')
+    .attr('text-anchor', d => d.children ? 'end' : 'start')
+    .style('font-size', d => d.depth <= 1 ? '12px' : '11px')
+    .style('font-style', d => d.data.level === 'species' ? 'italic' : 'normal')
+    .style('font-weight', d => d.data.level === 'species' ? 'bold' : 'normal')
+    .style('fill', d => {
+      if (d.data.isTarget) return 'var(--rust)';
+      if (d.data.revealed) return 'var(--moss)';
+      return 'var(--ink)';
+    })
+    // Halo magique pour empêcher les lignes de barrer le texte !
+    .style('stroke', 'var(--cream)')
+    .style('stroke-width', '4px')
+    .style('stroke-linejoin', 'round')
+    .style('paint-order', 'stroke')
+    .text(d => {
+      const lbl = d.data.label;
+      return lbl.length > 22 ? lbl.slice(0,20) + '…' : lbl;
+    });
+}
+
+// ════════════════════════════════════════════
+//  WIN
+// ════════════════════════════════════════════
+function showWin() {
+  const tax = targetSpecies.taxonomy || {};
+  document.getElementById('win-species-name').textContent = targetSpecies.vernacularName || targetSpecies.name;
+document.getElementById('win-detail').innerHTML =
+  `<em style="color:var(--ink-light); font-size:0.95rem;">${targetSpecies.name}</em><br><br>
+   <strong>${tax.order || ''}</strong> · <strong>${tax.family || ''}</strong><br><br>
+   Trouvé en ${guesses.length} essai${guesses.length>1?'s':''}`;
+  document.getElementById('win-overlay').classList.add('active');
+
+  for (const lvl of ['phylum','class','order','family']) {
+    if (tax[lvl]) revealedNodes.add(tax[lvl]);
+  }
+  updateTree();
+}
+
+// ════════════════════════════════════════════
+//  START
+// ════════════════════════════════════════════
+init();
+</script>
+</body>
+<footer class="site-footer">
+  <p>Données taxonomiques issues de TAXREF — MNHN (Muséum National d'Histoire Naturelle), sous licence CC BY 4.0.
+     Jeu sous licence <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" style="color: inherit">CC BY-NC-SA 4.0</a>.</p>
+</footer>
+</html>
